@@ -1,0 +1,21 @@
+# macOS metadata
+.DS_Store
+._*
+
+# dependencies and builds
+**/node_modules/
+**/.next/
+**/dist/
+**/.vinext/
+**/.wrangler/
+**/coverage/
+
+# local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# editor and logs
+.idea/
+.vscode/
+*.log
