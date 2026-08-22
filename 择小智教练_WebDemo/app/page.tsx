@@ -1,107 +1,91 @@
-const sidebarWidths = [74, 58, 82, 66, 71, 54];
-const articleWidths = [100, 97, 94, 98, 86];
+'use client';
+
+import { ArrowLeft, ArrowRight, BarChart3, BookOpen, Check, ChevronDown, CircleAlert, CircleCheck, ClipboardCheck, Clock3, FileText, Filter, LayoutDashboard, LibraryBig, LoaderCircle, Search, ShieldCheck, SlidersHorizontal, Sparkles, UsersRound, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+
+type Role = 'learner' | 'coach' | 'manager';
+type Route = 'today' | 'task' | 'feedback' | 'profile' | 'reviews' | 'questions' | 'learners' | 'overview';
+
+const question = {
+  id: 'TR-052-01',
+  title: 'FOP 区域是否一定要存在混合采访区域？',
+  scenario: '某赛事场馆的 FOP 区域空间紧张，赛事方希望取消混合采访区域，把采访全部安排到看台外通道。作为新人项目经理，你需要判断这个方案是否可行，并说明需要补充确认的关键条件。',
+  kp: 'KP-052 · 混采区动线', difficulty: 'L2 · 场景判断', duration: '预计 8 分钟',
+};
+
+const reviewSeed = [
+  { id: 'RV-2026-052', learner: '陈雨', title: question.title, kp: 'KP-052', risk: '依据不足', waiting: '已等待 26 分钟', answer: '我认为可以取消混合采访区域，把采访放到场馆外通道，只要媒体能进入即可。这样可以节省 FOP 内的空间，也不影响比赛本身。', aiScore: 62, revisedScore: 62, note: '缺少对赛事规程、媒体动线、转播权益与安保边界的判断。' },
+  { id: 'RV-2026-064', learner: '林哲', title: '颁奖台周边临时物料如何处理？', kp: 'KP-064', risk: '规则冲突', waiting: '已等待 42 分钟', answer: '先按现场剩余空间摆放，后续再协调安保和转播团队。', aiScore: 55, revisedScore: 55, note: '未先确认转播机位与清场边界，存在不可逆风险。' },
+];
+
+const navByRole: Record<Role, { id: Route; label: string; icon: typeof LayoutDashboard }[]> = {
+  learner: [{ id: 'today', label: '今日训练', icon: LayoutDashboard }, { id: 'profile', label: '成长档案', icon: BarChart3 }],
+  coach: [{ id: 'reviews', label: '复审中心', icon: ClipboardCheck }, { id: 'questions', label: '题库运营', icon: LibraryBig }, { id: 'learners', label: '学员带教', icon: UsersRound }],
+  manager: [{ id: 'overview', label: '带教看板', icon: BarChart3 }],
+};
+const roleName: Record<Role, string> = { learner: '学员视角', coach: '教练视角', manager: '管理视角' };
+
+function StatusTag({ children, kind = 'neutral' }: { children: React.ReactNode; kind?: 'neutral' | 'blue' | 'amber' | 'green' | 'red' }) { return <span className={`status-tag status-${kind}`}>{children}</span>; }
+function ScoreItem({ label, score, weight }: { label: string; score: number; weight: string }) { return <div className="score-row"><div className="score-meta"><span>{label}</span><span>{weight}</span></div><div className="score-line"><span style={{ width: `${score}%` }} /></div><strong>{score}</strong></div>; }
 
 export default function Home() {
-  return (
-    <main className="fixed inset-0 overflow-hidden bg-[#fbfaf8] text-zinc-900">
-      <header
-        aria-hidden="true"
-        className="grid h-[76px] grid-cols-[1fr_auto_1fr] items-center border-b border-stone-200 bg-white/95 px-6 sm:px-14"
-      >
-        <div className="flex items-center gap-3">
-          <span className="h-9 w-9 rounded-full bg-stone-100" />
-          <span className="h-3.5 w-28 rounded-full bg-stone-100" />
-        </div>
-        <span className="hidden h-9 w-[min(30vw,420px)] rounded-xl bg-stone-100 sm:block" />
-        <div className="flex items-center justify-end gap-3">
-          <span className="hidden h-9 w-9 rounded-full bg-stone-100 sm:block" />
-          <span className="h-9 w-24 rounded-xl bg-stone-100" />
-        </div>
-      </header>
+  const [role, setRole] = useState<Role>('learner');
+  const [route, setRoute] = useState<Route>('today');
+  const [answer, setAnswer] = useState('');
+  const [saveState, setSaveState] = useState<'ready' | 'saving' | 'saved'>('ready');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [reviews, setReviews] = useState(reviewSeed);
+  const [selectedReviewId, setSelectedReviewId] = useState(reviewSeed[0].id);
+  const [reviewScore, setReviewScore] = useState(62);
+  const [reviewNote, setReviewNote] = useState(reviewSeed[0].note);
+  const [reviewEditing, setReviewEditing] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [profileCoachRevision, setProfileCoachRevision] = useState(false);
+  const [filterActive, setFilterActive] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
+  const [pendingRole, setPendingRole] = useState<Role | null>(null);
 
-      <div
-        aria-hidden="true"
-        className="grid h-[calc(100%-76px)] grid-cols-[180px_minmax(0,1fr)_260px] gap-10 px-6 pb-24 pt-10 opacity-55 max-lg:grid-cols-[150px_minmax(0,1fr)] max-sm:grid-cols-1 sm:px-14"
-      >
-        <aside className="hidden border-r border-stone-200 pr-7 sm:block">
-          <div className="mb-6 h-2.5 w-16 rounded-full bg-stone-200" />
-          <div className="space-y-4">
-            {sidebarWidths.map((width) => (
-              <div key={width} className="flex items-center gap-3">
-                <span className="h-4 w-4 rounded bg-stone-200" />
-                <span
-                  className="h-2.5 rounded-full bg-stone-200"
-                  style={{ width: `${width}%` }}
-                />
-              </div>
-            ))}
-          </div>
-          <div className="mb-6 mt-9 h-2.5 w-24 rounded-full bg-stone-200" />
-          <div className="space-y-4">
-            {sidebarWidths.slice(0, 3).map((width) => (
-              <span
-                key={width}
-                className="block h-2.5 rounded-full bg-stone-200"
-                style={{ width: `${width}%` }}
-              />
-            ))}
-          </div>
-        </aside>
+  const selectedReview = useMemo(() => reviews.find((review) => review.id === selectedReviewId) ?? reviews[0], [reviews, selectedReviewId]);
+  useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(null), 3500); return () => window.clearTimeout(timer); }, [toast]);
+  useEffect(() => { if (!answer || submitted) return; setSaveState('saving'); const timer = window.setTimeout(() => setSaveState('saved'), 750); return () => window.clearTimeout(timer); }, [answer, submitted]);
 
-        <article className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-          <div className="space-y-3">
-            <div className="h-2.5 w-28 rounded-full bg-stone-200" />
-            <div className="h-7 w-4/5 rounded-lg bg-stone-200" />
-            <div className="h-7 w-3/5 rounded-lg bg-stone-200" />
-          </div>
-          <div className="min-h-[240px] flex-1 rounded-2xl bg-stone-200" />
-          <div className="flex items-center gap-3">
-            <span className="h-9 w-9 rounded-full bg-stone-200" />
-            <span className="h-2.5 w-28 rounded-full bg-stone-200" />
-          </div>
-          <div className="space-y-2">
-            {articleWidths.map((width) => (
-              <span
-                key={width}
-                className="block h-2.5 rounded-full bg-stone-200"
-                style={{ width: `${width}%` }}
-              />
-            ))}
-          </div>
-        </article>
-
-        <aside className="space-y-5 max-lg:hidden">
-          {[0, 1].map((card) => (
-            <div
-              key={card}
-              className="space-y-4 rounded-2xl border border-stone-200 bg-white/70 p-6"
-            >
-              <span className="block h-10 w-10 rounded-full bg-stone-200" />
-              <span className="block h-3 w-3/5 rounded-full bg-stone-200" />
-              <span className="block h-2.5 w-full rounded-full bg-stone-200" />
-              <span className="block h-2.5 w-4/5 rounded-full bg-stone-200" />
-              <span className="block h-8 w-24 rounded-lg bg-stone-200" />
-            </div>
-          ))}
-        </aside>
-      </div>
-
-      <section
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        className="absolute left-1/2 top-[clamp(96px,13vh,122px)] w-[min(620px,calc(100%-40px))] -translate-x-1/2 rounded-[18px] border border-stone-200 bg-white/95 px-5 py-5 shadow-[0_18px_50px_rgb(24_24_27/9%)] backdrop-blur-sm"
-      >
-        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.09em] text-stone-500">
-          Building your site
-        </p>
-        <h1 className="text-xl font-semibold tracking-tight">
-          Your site is taking shape
-        </h1>
-        <p className="mt-1 text-sm text-stone-500">
-          Your first version will appear here automatically when it’s ready.
-        </p>
-      </section>
-    </main>
-  );
+  const goTo = (next: Route) => { if (route === 'task' && answer && !submitted && next !== 'task') { setIsLeaving(true); return; } setRoute(next); };
+  const switchRole = (nextRole: Role) => { if (route === 'task' && answer && !submitted) { setPendingRole(nextRole); setIsLeaving(true); return; } setRole(nextRole); setRoute(navByRole[nextRole][0].id); };
+  const handleSubmit = () => { if (answer.trim().length < 24) { setToast('请补充你的判断依据或风险考虑后再提交。'); return; } setIsSubmitting(true); window.setTimeout(() => { setIsSubmitting(false); setSubmitted(true); setSaveState('saved'); setRoute('feedback'); }, 950); };
+  const pickReview = (reviewId: string) => { if (reviewEditing) { setToast('当前修订尚未确认，请先完成或取消编辑。'); return; } const review = reviews.find((item) => item.id === reviewId); if (!review) return; setSelectedReviewId(reviewId); setReviewScore(review.revisedScore); setReviewNote(review.note); };
+  const resolveReview = () => { if (!selectedReview) return; const next = reviews.filter((item) => item.id !== selectedReview.id); setReviews(next); setSelectedReviewId(next[0]?.id ?? ''); setReviewEditing(false); setConfirmOpen(false); setSubmitted(true); setProfileCoachRevision(true); setToast('已完成复审并回流：反馈、画像与错因记录已同步更新。'); };
+  const pageTitle: Record<Route, string> = { today: '今日训练', task: '开始作答', feedback: '本题反馈', profile: '成长档案', reviews: '复审中心', questions: '题库运营', learners: '学员带教', overview: '带教看板' };
+  const renderPage = () => {
+    if (route === 'today') return <TodayPage onStart={() => goTo('task')} onProfile={() => goTo('profile')} submitted={submitted} />;
+    if (route === 'task') return <TaskPage answer={answer} onAnswer={setAnswer} saveState={saveState} onSubmit={handleSubmit} isSubmitting={isSubmitting} onBack={() => goTo('today')} />;
+    if (route === 'feedback') return <FeedbackPage coachConfirmed={profileCoachRevision} onNext={() => { setAnswer(''); setSubmitted(false); setRoute('today'); }} onProfile={() => goTo('profile')} />;
+    if (route === 'profile') return <ProfilePage coachRevision={profileCoachRevision} onFeedback={() => setRoute('feedback')} onTrain={() => goTo('today')} />;
+    if (route === 'reviews') return <ReviewsPage reviews={filterActive ? reviews.filter((item) => item.kp === 'KP-052') : reviews} selected={selectedReview} selectedId={selectedReviewId} onPick={pickReview} score={reviewScore} setScore={(value) => { setReviewScore(value); setReviewEditing(true); }} note={reviewNote} setNote={(value) => { setReviewNote(value); setReviewEditing(true); }} editing={reviewEditing} onConfirm={() => setConfirmOpen(true)} filterActive={filterActive} setFilterActive={setFilterActive} />;
+    if (route === 'questions') return <QuestionsPage />;
+    if (route === 'learners') return <LearnersPage />;
+    return <OverviewPage />;
+  };
+  return <main className="app-root">
+    <aside className="sidebar"><div className="brand-block"><div className="brand-mark">Z</div><div><strong>择小智</strong><span>带教 Agent</span></div></div><div className="sidebar-context"><span className="eyebrow">当前工作区</span><strong>{role === 'learner' ? '新人训练周期' : role === 'coach' ? '教练复审工作区' : '带教运营概览'}</strong></div><nav className="side-nav" aria-label="主导航"><span className="nav-label">{role === 'learner' ? '我的训练' : role === 'coach' ? '教练工作台' : '管理工作台'}</span>{navByRole[role].map((item) => { const Icon = item.icon; const active = route === item.id || ((route === 'task' || route === 'feedback') && item.id === 'today'); return <button key={item.id} className={`nav-item ${active ? 'active' : ''}`} onClick={() => goTo(item.id)}><Icon size={17} strokeWidth={1.8} /><span>{item.label}</span></button>; })}</nav><div className="sidebar-footer"><span className="live-dot" /> <span>本地演示模式</span></div></aside>
+    <section className="app-content"><header className="topbar"><div><span className="breadcrumb">择小智 / {roleName[role]}</span><h1>{pageTitle[route]}</h1></div><div className="role-switcher" aria-label="演示角色切换"><span>演示角色</span><div className="role-buttons">{(['learner', 'coach', 'manager'] as Role[]).map((item) => <button key={item} className={role === item ? 'selected' : ''} onClick={() => switchRole(item)}>{item === 'learner' ? '学员' : item === 'coach' ? '教练' : '管理'}</button>)}</div><button className="avatar-button" aria-label="账户菜单">HT <ChevronDown size={14} /></button></div></header><section className="page-area">{renderPage()}</section></section>
+    {toast && <div className="toast-flag" role="status"><CircleCheck size={18} /><span>{toast}</span><button onClick={() => setToast(null)} aria-label="关闭提示"><X size={16} /></button></div>}
+    {confirmOpen && <div className="overlay" role="presentation"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title"><span className="dialog-icon"><ShieldCheck size={22} /></span><h2 id="confirm-title">确认将本次修订回流？</h2><p>本次修订会更新学员画像、错因记录，以及本题的待优化候选信息。AI 初判会被保留为审计记录。</p><div className="dialog-impact"><span>影响对象</span><ul><li>学员 KP 掌握记录</li><li>本题错因记录</li><li>题目资产候选项</li></ul></div><div className="dialog-actions"><button className="button ghost" onClick={() => setConfirmOpen(false)}>继续编辑</button><button className="button primary" onClick={resolveReview}>确认并回流 <ArrowRight size={16} /></button></div></section></div>}
+    {isLeaving && <div className="overlay" role="presentation"><section className="dialog compact" role="dialog" aria-modal="true"><h2>保存草稿后离开？</h2><p>当前作答尚未提交，保存后可从“今日训练”继续。</p><div className="dialog-actions"><button className="button ghost" onClick={() => { setPendingRole(null); setIsLeaving(false); }}>留在本页</button><button className="button primary" onClick={() => { setSaveState('saved'); setIsLeaving(false); if (pendingRole) { setRole(pendingRole); setRoute(navByRole[pendingRole][0].id); setPendingRole(null); } else { setRoute('today'); } }}>保存并离开</button></div></section></div>}
+  </main>;
 }
+
+function TodayPage({ onStart, onProfile, submitted }: { onStart: () => void; onProfile: () => void; submitted: boolean }) { return <div className="page-grid learner-grid"><section className="focus-panel"><div className="panel-topline"><StatusTag kind={submitted ? 'green' : 'blue'}>{submitted ? '本周期已完成一题' : '第 01 题 / 共 05 题'}</StatusTag><span>训练任务 · 自适应选题</span></div><div className="focus-copy"><p className="eyebrow">今日需要巩固</p><h2>{question.title}</h2><p>{question.scenario}</p></div><div className="reason-box"><Sparkles size={17} /><div><strong>为什么是这道题</strong><span>你在最近一次训练中，对“业务规则与空间边界”的判断依据不够完整。</span></div></div><div className="meta-row"><StatusTag>{question.kp}</StatusTag><StatusTag>{question.difficulty}</StatusTag><span><Clock3 size={15} /> {question.duration}</span></div><button className="button primary large" onClick={onStart}>{submitted ? '开始下一项训练' : '开始训练'} <ArrowRight size={17} /></button></section><aside className="context-column"><section className="side-card"><div className="card-heading"><span>本周期进度</span><strong>1 / 5</strong></div><div className="progress-track"><span style={{ width: '20%' }} /></div><p>完成当前训练后，系统会根据你的作答更新下一题难度。</p></section><section className="side-card"><div className="card-heading"><span>当前需巩固</span><button onClick={onProfile}>查看档案</button></div><ul className="weak-list"><li><span>混采区动线</span><StatusTag kind="amber">需巩固</StatusTag></li><li><span>临时物料边界</span><StatusTag kind="amber">需巩固</StatusTag></li><li><span>转播协同</span><StatusTag>观察中</StatusTag></li></ul></section><section className="coach-note"><ShieldCheck size={18} /><p><strong>教练提示</strong>先判断规则与责任边界，再讨论空间能否压缩。</p></section></aside></div>; }
+
+function TaskPage({ answer, onAnswer, saveState, onSubmit, isSubmitting, onBack }: { answer: string; onAnswer: (value: string) => void; saveState: 'ready' | 'saving' | 'saved'; onSubmit: () => void; isSubmitting: boolean; onBack: () => void }) { const saveLabel = answer ? saveState === 'saving' ? '正在自动保存' : '已自动保存 · 刚刚' : '未开始作答'; return <div className="page-grid learner-grid task-layout"><section className="answer-panel"><div className="task-toolbar"><button className="back-button" onClick={onBack}><ArrowLeft size={16} /> 返回今日训练</button><span>第 01 / 05 题</span><span className={`save-state ${saveState}`}><span />{saveLabel}</span></div><div className="question-block"><span className="eyebrow">业务情境判断</span><h2>{question.title}</h2><p>{question.scenario}</p></div><details className="reference-disclosure"><summary><BookOpen size={16} /> 查看关联参考资料 <ChevronDown size={16} /></summary><div><strong>参考方向</strong><p>确认赛事规程、媒体动线、转播权益与安保边界后，才能判断混采区是否可替代或取消。</p></div></details><label className="answer-field"><span>你的判断与依据</span><textarea value={answer} onChange={(event) => onAnswer(event.target.value)} placeholder="请说明：你的结论是什么？需要确认哪些规则、角色和风险？" disabled={isSubmitting} /><small>{answer.length} 字 · 建议先给结论，再补充判断依据</small></label><div className="answer-action"><p><CircleAlert size={16} /> AI 会依据评分细则与业务规则摘要生成反馈；不确定的情况将交由教练复核。</p><button className="button primary" onClick={onSubmit} disabled={isSubmitting}>{isSubmitting ? <><LoaderCircle className="spin" size={16} /> 正在生成反馈</> : <>提交作答 <ArrowRight size={16} /></>}</button></div></section><aside className="context-column"><section className="side-card"><span className="eyebrow">本题考点</span><h3>{question.kp}</h3><p>{question.difficulty}</p></section><section className="side-card"><div className="card-heading"><span>评分说明</span><StatusTag>共 100 分</StatusTag></div><ul className="rubric-list"><li><span>准确性</span><strong>40%</strong></li><li><span>完整性</span><strong>30%</strong></li><li><span>风险意识</span><strong>20%</strong></li><li><span>沟通表达</span><strong>10%</strong></li></ul></section><section className="side-card"><div className="card-heading"><span>任务进度</span><strong>01 / 05</strong></div><div className="progress-track"><span style={{ width: '20%' }} /></div></section></aside></div>; }
+
+function FeedbackPage({ coachConfirmed, onNext, onProfile }: { coachConfirmed: boolean; onNext: () => void; onProfile: () => void }) { return <div className="page-grid learner-grid"><section className="feedback-panel"><div className="feedback-status"><StatusTag kind={coachConfirmed ? 'green' : 'amber'}>{coachConfirmed ? '教练已确认' : '已同步教练复核'}</StatusTag><span>{coachConfirmed ? '反馈已依据教练修订更新' : '当前反馈供你先参考，教练复核后会更新最终结论'}</span></div><div className="feedback-score"><div><span className="eyebrow">本题得分</span><strong>{coachConfirmed ? '58' : '62'}</strong><span>/ 100</span></div><p>{coachConfirmed ? '结论方向正确，但需要补全赛事规则、媒体动线和责任边界的确认动作。' : '你的结论有方向，但当前判断依据不足以支撑方案落地。'}</p></div><section className="score-card"><ScoreItem label="准确性" score={coachConfirmed ? 60 : 68} weight="40%" /><ScoreItem label="完整性" score={coachConfirmed ? 48 : 56} weight="30%" /><ScoreItem label="风险意识" score={coachConfirmed ? 55 : 60} weight="20%" /><ScoreItem label="沟通表达" score={68} weight="10%" /></section><div className="feedback-columns"><section><h3>做得好的点</h3><ul><li>识别到了 FOP 空间紧张这一现实约束。</li><li>提出了将采访区域外移的备选方向。</li></ul></section><section><h3>需要修正的点</h3><ul><li>不能仅以“媒体能进入”判断方案可行。</li><li>需先确认赛事规程、转播权益与安保边界。</li><li>应补充替代动线是否影响赛后媒体流程。</li></ul></section></div><details className="reference-disclosure"><summary><FileText size={16} /> 查看判分依据 <ChevronDown size={16} /></summary><div><strong>标准要点</strong><p>混采区是否存在并非单一空间问题，必须结合赛事规程、媒体运行、转播及安保边界共同判断。</p><strong>关联规则</strong><p>涉及媒体动线变更时，应先完成赛事方、媒体运行、转播与安保多方确认。</p></div></details></section><aside className="context-column"><section className="side-card"><span className="eyebrow">本题考点</span><h3>混采区动线</h3><p>当前掌握状态：<StatusTag kind="amber">需巩固</StatusTag></p></section><section className="side-card"><span className="eyebrow">下一步建议</span><h3>先补全“规则—动线—责任”判断顺序</h3><p>下一题将围绕临时物料与转播边界展开。</p></section><button className="button primary full" onClick={onNext}>继续下一题 <ArrowRight size={16} /></button><button className="button ghost full" onClick={onProfile}>查看成长档案</button></aside></div>; }
+
+function ProfilePage({ coachRevision, onFeedback, onTrain }: { coachRevision: boolean; onFeedback: () => void; onTrain: () => void }) { return <div className="profile-page"><section className="profile-hero"><div><span className="eyebrow">个人训练画像</span><h2>下一步，把判断依据补完整。</h2><p>顶岗准备度由训练表现、KP 掌握情况和教练修订共同构成，不是单次得分。</p></div><div className="readiness"><span>顶岗准备度</span><strong>57<small>/ 100</small></strong><div className="progress-track"><span style={{ width: '57%' }} /></div><p>当前优先补强：空间边界与跨方协同</p></div></section><div className="profile-grid"><section className="content-card"><div className="card-heading"><h3>本周期训练轨迹</h3><StatusTag>最近 5 次</StatusTag></div><div className="timeline"><button onClick={onFeedback}><span className="timeline-dot amber" /><div><strong>{question.title}</strong><small>待教练复核 · 今日</small></div><ArrowRight size={16} /></button><div><span className="timeline-dot" /><div><strong>临时物料变更确认</strong><small>已完成 · 昨日</small></div></div><div><span className="timeline-dot" /><div><strong>FOP 区域基础认知</strong><small>已完成 · 3 天前</small></div></div></div></section><section className="content-card"><div className="card-heading"><h3>当前需巩固</h3><button onClick={onTrain}>去训练</button></div><ul className="profile-weak"><li><div><strong>KP-052 · 混采区动线</strong><span>规则确认不足</span></div><StatusTag kind="amber">优先</StatusTag></li><li><div><strong>KP-064 · 临时物料边界</strong><span>风险判断不完整</span></div><StatusTag kind="amber">优先</StatusTag></li><li><div><strong>KP-031 · 转播协同</strong><span>需要更多案例练习</span></div><StatusTag>观察</StatusTag></li></ul></section></div>{coachRevision ? <section className="coach-revision"><CircleCheck size={20} /><div><span className="eyebrow">最近一次教练修订</span><h3>已补充“媒体动线与责任边界”作为本题必答判断项</h3><p>该修订已更新到你的 KP-052 学习证据中，并会影响后续选题。</p></div></section> : <section className="coach-revision muted"><Clock3 size={20} /><div><span className="eyebrow">人工复审状态</span><h3>当前暂无已完成的教练修订</h3><p>若本题需要人工判断，教练确认后会在这里显示对你画像的影响。</p></div></section>}</div>; }
+
+function ReviewsPage({ reviews, selected, selectedId, onPick, score, setScore, note, setNote, editing, onConfirm, filterActive, setFilterActive }: { reviews: typeof reviewSeed; selected: typeof reviewSeed[number] | undefined; selectedId: string; onPick: (id: string) => void; score: number; setScore: (value: number) => void; note: string; setNote: (value: string) => void; editing: boolean; onConfirm: () => void; filterActive: boolean; setFilterActive: (value: boolean) => void }) { if (!selected && reviews.length === 0) return <section className="empty-state"><CircleCheck size={28} /><h2>当前没有待复审单</h2><p>已分配给你的复审任务处理完成后，会在这里保留新的待办。</p></section>; return <div className="review-page"><div className="review-tools"><div><span className="eyebrow">教练工作台</span><h2>待处理 <strong>{reviews.length}</strong> 项</h2></div><div className="toolbar-actions"><label className="search-box"><Search size={16} /><input placeholder="搜索题目、KP 或学员" /></label><button className={`filter-button ${filterActive ? 'active' : ''}`} onClick={() => setFilterActive(!filterActive)}><Filter size={16} /> {filterActive ? 'KP-052' : '筛选'} {filterActive && <span>1</span>}</button>{filterActive && <button className="clear-filter" onClick={() => setFilterActive(false)}>清除全部</button>}</div></div><div className="review-workspace"><aside className="review-queue">{reviews.map((review) => <button key={review.id} className={`review-item ${review.id === selectedId ? 'selected' : ''}`} onClick={() => onPick(review.id)}><div><StatusTag kind="amber">{review.risk}</StatusTag><span>{review.waiting}</span></div><strong>{review.title}</strong><p>{review.learner} · {review.kp}</p></button>)}</aside>{selected && <section className="review-detail"><div className="privacy-notice"><ShieldCheck size={16} /> 仅限本单复审用途，不提供导出或复制。</div><div className="review-section"><span className="eyebrow">题目与标准要点</span><h2>{selected.title}</h2><p>需先判断赛事规程、媒体动线、转播权益与安保边界，再决定是否可以采用替代方案。</p></div><div className="review-section"><span className="eyebrow">学员作答 · 只读</span><blockquote>{selected.answer}</blockquote></div><div className="review-section score-review"><div><span className="eyebrow">AI 初判</span><h3>{selected.aiScore} / 100</h3><p>{selected.note}</p></div><div className="ai-score-grid"><span>准确性 68</span><span>完整性 56</span><span>风险意识 60</span><span>表达 68</span></div></div><div className="review-edit"><div className="card-heading"><div><span className="eyebrow">教练修订</span><h3>{editing ? '修订中' : '等待确认'}</h3></div><StatusTag kind={editing ? 'blue' : 'neutral'}>{editing ? '未回流' : '未修改'}</StatusTag></div><label>最终总分<input type="number" min="0" max="100" value={score} onChange={(event) => setScore(Number(event.target.value))} /></label><label>错因与补充建议<textarea value={note} onChange={(event) => setNote(event.target.value)} /></label></div></section>}<aside className="impact-panel"><span className="eyebrow">回流影响</span><h3>确认后将更新</h3><ul><li><Check size={15} /> 学员 KP-052 掌握记录</li><li><Check size={15} /> 本题错因记录</li><li><Check size={15} /> 题目资产候选项</li></ul><p>AI 初判与本次修订会同时保留，便于后续回溯。</p><button className="button primary full" onClick={onConfirm} disabled={!editing}>确认并回流 <ArrowRight size={16} /></button></aside></div></div>; }
+
+function QuestionsPage() { return <section className="table-page"><div className="table-header"><div><span className="eyebrow">教练工作台</span><h2>题库运营</h2></div><button className="button primary">新建种子题 <ArrowRight size={16} /></button></div><div className="tabs"><button>种子题</button><button className="active">候选题 <span>12</span></button><button>运行中</button></div><div className="data-table"><div className="table-row head"><span>题目</span><span>KP</span><span>难度</span><span>来源</span><span>状态</span></div><div className="table-row"><strong>颁奖台周边临时物料如何处理？</strong><span>KP-064</span><span>L2</span><span>AI 泛化</span><StatusTag kind="amber">待质检</StatusTag></div><div className="table-row"><strong>混采区替代动线如何确认？</strong><span>KP-052</span><span>L2</span><span>AI 泛化</span><StatusTag kind="amber">待质检</StatusTag></div><div className="table-row"><strong>FOP 区域是否一定要存在混合采访区域？</strong><span>KP-052</span><span>L2</span><span>教练种子题</span><StatusTag kind="green">运行中</StatusTag></div></div></section>; }
+function LearnersPage() { return <section className="table-page"><div className="table-header"><div><span className="eyebrow">教练工作台</span><h2>学员带教</h2></div><button className="filter-button"><SlidersHorizontal size={16} /> 仅看需关注</button></div><div className="learner-list"><article><div className="learner-avatar">陈</div><div><strong>陈雨</strong><span>当前训练：第 01 / 05 题</span></div><StatusTag kind="amber">需关注</StatusTag><p>薄弱点：混采区动线、临时物料边界</p></article><article><div className="learner-avatar">林</div><div><strong>林哲</strong><span>当前训练：第 03 / 05 题</span></div><StatusTag>观察中</StatusTag><p>薄弱点：转播协同</p></article></div><p className="privacy-caption"><ShieldCheck size={15} /> 此页仅展示带教摘要；原始作答仅能在被分配的复审单内查看。</p></section>; }
+function OverviewPage() { return <section className="overview-page"><div className="table-header"><div><span className="eyebrow">管理工作台</span><h2>带教看板</h2><p>仅展示聚合信号，不包含个人作答或教练备注原文。</p></div><StatusTag>本周期</StatusTag></div><div className="metric-grid"><article><span>训练完成率</span><strong>72%</strong><p>较上一周期 + 8%</p></article><article><span>待复审负荷</span><strong>6</strong><p>其中 2 项需优先处理</p></article><article><span>高频薄弱 KP</span><strong>KP-052</strong><p>混采区动线</p></article><article><span>就绪状态</span><strong>稳定</strong><p>需持续观察新人首轮训练</p></article></div><section className="trend-panel"><div><span className="eyebrow">风险趋势</span><h3>待复审与已解决</h3></div><div className="trend-bars"><span style={{ height: '38%' }} /><span style={{ height: '56%' }} /><span style={{ height: '43%' }} /><span className="resolved" style={{ height: '70%' }} /><span className="resolved" style={{ height: '82%' }} /></div><p>演示数据：用于说明管理者应关注“复审负荷和高频薄弱点”，而不是监控个体原始作答。</p></section></section>; }
