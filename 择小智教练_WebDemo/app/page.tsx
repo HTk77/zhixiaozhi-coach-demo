@@ -1,5 +1,5 @@
-import { DemoEntry } from '../src/components/demo-app';
+import { LandingPage } from '../src/components/landing-page';
 
 export default function Home() {
-  return <DemoEntry />;
+  return <LandingPage />;
 }
