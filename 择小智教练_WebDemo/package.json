@@ -1,7 +1,8 @@
 {
-  "name": "sites-project",
+  "name": "zhixiaozhi-coach-demo",
   "version": "0.1.0",
   "private": true,
+  "description": "择小智教练：赛事行业新人项目经理 AI 带教系统的可交互 Web Demo",
   "engines": {
     "node": ">=22.13.0"
   },
